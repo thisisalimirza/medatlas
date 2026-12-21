@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/rotations',
+  },
   title: 'Clinical Rotation Sites & Reviews | MedStack',
   description: 'Find and compare clinical rotation sites across the country. Read reviews, see ratings for training quality and lifestyle, and plan your clinical rotations.',
   keywords: ['clinical rotations', 'rotation sites', 'medical school rotations', 'clinical rotation reviews', 'away rotations', 'rotation site ratings', 'best rotation sites'],

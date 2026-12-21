@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/faq',
+  },
   title: 'Frequently Asked Questions | MedStack',
   description: 'Get answers to common questions about medical school admissions, the residency match process, MCAT preparation, and how to use MedStack tools for your pre-med and medical school journey.',
   keywords: ['medical school FAQ', 'pre-med questions', 'medical school admissions help', 'residency match FAQ', 'MCAT FAQ', 'MedStack help'],

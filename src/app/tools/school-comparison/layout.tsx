@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/tools/school-comparison',
+  },
   title: 'Medical School Comparison Tool – Compare Schools Side by Side | MedStack',
   description: 'Compare medical schools side-by-side on tuition, MCAT scores, GPA, acceptance rates, class size, and more. Free comparison tool for pre-med students.',
   keywords: ['medical school comparison', 'compare medical schools', 'med school rankings comparison', 'medical school statistics', 'best medical schools compare'],

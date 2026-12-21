@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/clinical-skills',
+  },
   title: 'Clinical Skills Tracker for Medical Students | MedStack',
   description: 'Track your clinical skills progress throughout medical school. Log procedures, clinical encounters, and skill milestones to stay on top of your clinical training requirements.',
   keywords: ['clinical skills tracker', 'medical student skills', 'clinical encounters log', 'procedure log medical school', 'clinical competencies', 'medical school clinical requirements'],

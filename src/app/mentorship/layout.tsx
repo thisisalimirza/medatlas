@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/mentorship',
+  },
   title: 'Medical School Mentorship Program | MedStack',
   description: 'Connect with mentors in medicine. Find guidance from upper-year medical students, residents, and attending physicians for medical school admissions, board exams, and career planning.',
   keywords: ['medical school mentor', 'pre-med mentorship', 'medical student mentorship', 'physician mentor', 'residency mentor', 'medical career guidance'],
