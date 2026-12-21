@@ -12,11 +12,13 @@ interface PlaceModalProps {
   place: Place | null
   isOpen: boolean
   onClose: () => void
+  initialDetails?: unknown
+  footerContent?: React.ReactNode
 }
 
-export default function PlaceModal({ place, isOpen, onClose }: PlaceModalProps) {
+export default function PlaceModal({ place, isOpen, onClose, initialDetails = null, footerContent }: PlaceModalProps) {
   const [activeTab, setActiveTab] = useState('scores')
-  const [placeData, setPlaceData] = useState<any>(null)
+  const [placeData, setPlaceData] = useState<any>(initialDetails ?? null)
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
   const [reviews, setReviews] = useState<any[]>([])
   const [reviewStats, setReviewStats] = useState<any>(null)
@@ -936,6 +938,7 @@ export default function PlaceModal({ place, isOpen, onClose }: PlaceModalProps) 
         {/* Content — fills remaining space in the flex column */}
         <div className="flex-1 overflow-y-auto overscroll-contain min-h-0">
           {renderTabContent()}
+          {footerContent}
         </div>
       </div>
 

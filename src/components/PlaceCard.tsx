@@ -75,9 +75,16 @@ export default function PlaceCard({ place, onClick }: PlaceCardProps) {
   const shouldShowCredit = !useWikiImage
 
   return (
-    <div 
-      className="relative card cursor-pointer group overflow-hidden hover:shadow-lg hover:-translate-y-1 transition-all duration-300"
-      onClick={onClick}
+    <a
+      href={`/place/${place.slug}`}
+      className="block relative card cursor-pointer group overflow-hidden hover:shadow-lg hover:-translate-y-1 transition-all duration-300"
+      onClick={(e) => {
+        // Keep the existing modal behavior for a normal click; modified clicks
+        // (new tab, etc.) follow the link to the place page.
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        e.preventDefault()
+        onClick()
+      }}
     >
       {/* Rank Badge - Top Left */}
       <div className="absolute top-3 left-3 z-10 bg-black bg-opacity-75 text-white rounded-full px-2 py-1 text-xs font-bold">
@@ -176,6 +183,6 @@ export default function PlaceCard({ place, onClick }: PlaceCardProps) {
           )}
         </div>
       </div>
-    </div>
+    </a>
   )
 }

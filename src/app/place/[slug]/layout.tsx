@@ -28,6 +28,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   if (error || !place) {
     return {
+      // Keep a self canonical so a transient data error never makes this page
+      // inherit the homepage canonical from the root layout.
+      alternates: { canonical: 'https://mymedstack.com/place/' + slug },
       title: 'Place Not Found',
       description: 'The requested medical school, residency program, or rotation site could not be found.',
     }

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/tools/application-timeline',
+  },
   title: 'Medical School Application Timeline & Deadlines | MedStack',
   description: 'Complete timeline for medical school applications: AMCAS, AACOMAS, and TMDSAS deadlines, secondary essays, interviews, and decision dates. Free for pre-med students.',
   keywords: ['medical school application timeline', 'AMCAS deadlines', 'medical school application deadlines', 'when to apply medical school', 'AACOMAS timeline'],

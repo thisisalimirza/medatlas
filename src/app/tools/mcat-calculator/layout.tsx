@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  alternates: {
+    canonical: 'https://mymedstack.com/tools/mcat-calculator',
+  },
   title: 'MCAT Score Calculator & Percentile Estimator | MedStack',
   description: 'Calculate your MCAT score, see percentile rankings, and understand how your score compares across sections. Free MCAT calculator for pre-med students.',
   keywords: ['MCAT calculator', 'MCAT score percentile', 'MCAT section scores', 'MCAT score estimator', 'pre-med MCAT tool'],
