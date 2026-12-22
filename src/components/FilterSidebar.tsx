@@ -54,6 +54,10 @@ export default function FilterSidebar({ onFiltersChange, currentFilters, onClose
     { label: '<85% (Below Average)', value: 'below-avg', min: 0, max: 85 },
   ]
 
+  // Hidden until match rate and class size data exist (no school has match_rate or class_size yet).
+  // Remove a key from this list to show its control again.
+  const HIDDEN_FILTER_KEYS = ['match_rate', 'small_class']
+
   const filterSections = [
     {
       title: 'COMPETITIVENESS',
@@ -232,7 +236,7 @@ export default function FilterSidebar({ onFiltersChange, currentFilters, onClose
               </div>
               
               <div className="space-y-4">
-                {section.filters.map((filter) => (
+                {section.filters.filter((filter) => !HIDDEN_FILTER_KEYS.includes(filter.key)).map((filter) => (
                   <div key={filter.key}>
                     <div className="text-sm font-medium mb-2 text-gray-800">
                       {filter.label}
