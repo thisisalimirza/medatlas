@@ -77,7 +77,7 @@ export default function FilterSummary({ filters, onFilterChange, onFiltersChange
       primary_care: 'Primary Care Focus',
       rural_medicine: 'Rural Medicine',
       small_class: 'Small Class Size',
-      highly_rated: 'Highly Rated'
+      highly_rated: 'Community score 8+'
     }
 
     if (typeof value === 'boolean' && value) {

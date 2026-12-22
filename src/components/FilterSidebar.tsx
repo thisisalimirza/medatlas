@@ -172,7 +172,7 @@ export default function FilterSidebar({ onFiltersChange, currentFilters, onClose
         },
         {
           type: 'toggle',
-          label: '🔥 Highly Rated by Students',
+          label: 'Community score 8 or higher',
           key: 'highly_rated'
         }
       ]
