@@ -110,7 +110,7 @@ export default function FilterSummary({ filters, onFilterChange, onFiltersChange
     },
     {
       label: '🏥 Primary Care Track',
-      filters: { primary_care: true, match_rate: 'excellent' },
+      filters: { primary_care: true },
       description: 'Strong primary care programs'
     }
   ]

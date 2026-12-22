@@ -61,7 +61,7 @@ export default function FilterSidebar({ onFiltersChange, currentFilters, onClose
   const filterSections = [
     {
       title: 'COMPETITIVENESS',
-      description: 'Filter by admissions stats and match outcomes',
+      description: 'Filter by admissions stats',
       filters: [
         {
           type: 'chips',
