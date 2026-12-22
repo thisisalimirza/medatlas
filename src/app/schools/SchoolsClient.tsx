@@ -84,6 +84,7 @@ export default function SchoolsClient({ initialPlaces = [], intro }: { initialPl
     if (filters.img_friendly && !place.metrics.img_friendly) return false
     if (filters.location_type && !place.tags.includes(filters.location_type)) return false
     if (filters.institution_type && !place.tags.includes(filters.institution_type)) return false
+    if (filters.highly_rated && (place.scores?.community_score ?? 0) < 8) return false
 
     return true
   })
