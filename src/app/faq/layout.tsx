@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { BreadcrumbJsonLd } from '@/components/StructuredData'
 
 export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/faq',
   },
-  title: 'Frequently Asked Questions | MedStack',
+  title: 'Frequently Asked Questions',
   description: 'Get answers to common questions about medical school admissions, the residency match process, MCAT preparation, and how to use MedStack tools for your pre-med and medical school journey.',
   keywords: ['medical school FAQ', 'pre-med questions', 'medical school admissions help', 'residency match FAQ', 'MCAT FAQ', 'MedStack help'],
   openGraph: {
@@ -78,6 +79,7 @@ export default function FAQLayout({ children }: { children: React.ReactNode }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
+      <BreadcrumbJsonLd items={[{ name: 'Home', path: '/' }, { name: 'FAQ', path: '/faq' }]} />
       {children}
     </>
   )

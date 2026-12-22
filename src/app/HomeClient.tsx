@@ -9,6 +9,9 @@ import PlaceModal from '@/components/PlaceModal'
 import ComparisonTool from '@/components/ComparisonTool'
 import Header from '@/components/Header'
 
+const INITIAL_CARD_COUNT = 24
+const CARD_BATCH_SIZE = 48
+
 export default function HomeClient({ initialPlaces = [] }: { initialPlaces?: Place[] }) {
   const [places, setPlaces] = useState<Place[]>(initialPlaces)
   const [loading, setLoading] = useState(initialPlaces.length === 0)
@@ -23,6 +26,13 @@ export default function HomeClient({ initialPlaces = [] }: { initialPlaces?: Pla
   const [showPaymentSuccess, setShowPaymentSuccess] = useState(false)
   const [isFiltering, setIsFiltering] = useState(false)
   const [sortByRank, setSortByRank] = useState(false)
+  // Render an initial batch of cards to keep the first paint light. Search and
+  // filters still run over every place in state; all school links stay
+  // crawlable in the server-rendered directory below the grid.
+  const [visibleCount, setVisibleCount] = useState(INITIAL_CARD_COUNT)
+  useEffect(() => {
+    setVisibleCount(INITIAL_CARD_COUNT)
+  }, [searchQuery, filters, sortByRank])
 
   useEffect(() => {
     if (skipInitialFetch.current && !searchQuery) {
@@ -264,7 +274,7 @@ export default function HomeClient({ initialPlaces = [] }: { initialPlaces?: Pla
                     <span>Medical Schools & Programs</span>
                   </h1>
                   <p className="text-gray-600 mt-1 text-sm sm:text-base">
-                    Find your path to becoming a physician • Real insights from current students & residents
+                    Admissions data, tuition, and rankings for 208+ US medical schools, plus free planning tools
                   </p>
                 </div>
 
@@ -396,13 +406,32 @@ export default function HomeClient({ initialPlaces = [] }: { initialPlaces?: Pla
               </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 md:gap-6">
-                {displayedPlaces.map((place) => (
+                {displayedPlaces.slice(0, visibleCount).map((place) => (
                   <PlaceCard
                     key={place.id}
                     place={place}
                     onClick={() => handlePlaceClick(place)}
                   />
                 ))}
+              </div>
+            )}
+
+            {!loading && displayedPlaces.length > visibleCount && (
+              <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((c) => c + CARD_BATCH_SIZE)}
+                  className="btn-outline px-5 py-2 text-sm"
+                >
+                  Show more programs ({displayedPlaces.length - visibleCount} more)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(displayedPlaces.length)}
+                  className="text-sm font-medium text-brand-red hover:underline"
+                >
+                  Show all {displayedPlaces.length}
+                </button>
               </div>
             )}
 

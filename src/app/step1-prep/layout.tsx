@@ -4,7 +4,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/step1-prep',
   },
-  title: 'USMLE Step 1 & Step 2 Study Planner – Free Board Prep Tool | MedStack',
+  title: 'USMLE Step 1 & Step 2 Study Planner: Free Board Prep Tool',
   description: 'Generate a personalized USMLE Step 1 or Step 2 CK study plan. Compare resources (UWorld, First Aid, Pathoma, Anki), get weekly schedules, and practice test strategies. Free for medical students.',
   keywords: ['USMLE Step 1 study plan', 'Step 2 CK study schedule', 'board exam prep', 'UWorld study plan', 'medical student board prep', 'USMLE resources', 'Step 1 study timeline'],
   openGraph: {

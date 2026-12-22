@@ -4,7 +4,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/specialties',
   },
-  title: 'Medical Specialty Explorer – Compare Salary, Lifestyle, Match Rates | MedStack',
+  title: 'Medical Specialty Explorer: Compare Salary, Lifestyle, Match Rates',
   description: 'Compare 20+ medical specialties side-by-side. Explore salary ranges, residency competitiveness, lifestyle ratings, match rates, Step scores, and fellowship paths. Free tool for medical students.',
   keywords: ['medical specialty comparison', 'residency match rates', 'doctor salary by specialty', 'medical specialty lifestyle', 'NRMP match data', 'specialty competitiveness', 'IMG friendly specialties'],
   openGraph: {

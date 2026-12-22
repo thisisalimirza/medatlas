@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
+  // Placeholder or coming-soon page: keep out of the index until it has real content.
+  robots: { index: false, follow: true },
   alternates: {
     canonical: 'https://mymedstack.com/compare',
   },
