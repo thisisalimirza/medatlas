@@ -10,6 +10,8 @@ const toolLinks = [
   { href: '/tools/premed-timeline', label: 'Pre-Med Timeline' },
   { href: '/tools/secondary-prompts', label: 'Secondary Prompts' },
   { href: '/tools/financial-planner', label: 'Financial Planner' },
+  { href: '/tools/summer-programs', label: 'Summer Programs' },
+  { href: '/tools/test-predictor', label: 'Test Value Predictor' },
 ]
 
 const rankingLinks = [
@@ -23,6 +25,7 @@ const rankingLinks = [
   { href: '/rankings/best-private-medical-schools', label: 'Best Private Schools' },
   { href: '/rankings/highest-mcat-medical-schools', label: 'Highest MCAT' },
   { href: '/rankings/lowest-mcat-medical-schools', label: 'Lowest MCAT' },
+  { href: '/rankings', label: 'All 64 Rankings & States' },
 ]
 
 const stateLinks = [
@@ -40,24 +43,34 @@ const stateLinks = [
 
 const resourceLinks = [
   { href: '/schools', label: 'Medical Schools' },
-  { href: '/residencies', label: 'Residency Programs' },
   { href: '/specialties', label: 'Specialty Explorer' },
   { href: '/match-stats', label: 'Match Statistics' },
   { href: '/step1-prep', label: 'Step 1 Prep' },
-  { href: '/clinical-skills', label: 'Clinical Skills' },
   { href: '/img-resources', label: 'IMG Resources' },
   { href: '/eras', label: 'ERAS Guide' },
-  { href: '/compare', label: 'Compare Schools' },
   { href: '/faq', label: 'FAQ' },
+  { href: '/about', label: 'About' },
+  { href: '/contact', label: 'Contact' },
+]
+
+// Planning and career tools for medical students and residents.
+const careerLinks = [
+  { href: '/grades', label: 'Grade Tracker' },
+  { href: '/rotation-tracker', label: 'Rotation Tracker' },
+  { href: '/interviews', label: 'Interview Tracker' },
+  { href: '/rank-list', label: 'Rank List Builder' },
+  { href: '/fellowships', label: 'Fellowship Finder' },
+  { href: '/contracts', label: 'Contract Analyzer' },
+  { href: '/salary-negotiator', label: 'Salary Negotiator' },
 ]
 
 export default function SEOFooter() {
   return (
     <footer className="bg-gray-900 text-gray-400 mt-auto">
       <div className="max-w-7xl mx-auto px-4 py-12">
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-8">
           {/* Brand */}
-          <div className="col-span-2 md:col-span-4 lg:col-span-1 mb-4 lg:mb-0">
+          <div className="col-span-2 md:col-span-3 lg:col-span-1 mb-4 lg:mb-0">
             <Link href="/" className="text-white text-xl font-bold">
               MedStack
             </Link>
@@ -99,6 +112,25 @@ export default function SEOFooter() {
             <h3 className="text-white text-sm font-semibold mb-3">Schools by State</h3>
             <ul className="space-y-2">
               {stateLinks.map(link => (
+                <li key={link.href}>
+                  <Link href={link.href} className="text-sm hover:text-white transition-colors">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link href="/rankings#rankings-states" className="text-sm hover:text-white transition-colors">
+                  All States & Regions
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Career tools */}
+          <div>
+            <h3 className="text-white text-sm font-semibold mb-3">Career Tools</h3>
+            <ul className="space-y-2">
+              {careerLinks.map(link => (
                 <li key={link.href}>
                   <Link href={link.href} className="text-sm hover:text-white transition-colors">
                     {link.label}

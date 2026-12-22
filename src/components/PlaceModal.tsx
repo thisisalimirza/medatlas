@@ -289,16 +289,16 @@ export default function PlaceModal({ place, isOpen, onClose, initialDetails = nu
 
             {/* Individual Scores */}
             <div className="space-y-6">
-              {renderScoreBar('Quality of Training', place.scores.quality_of_training, '🎓', 'Rated by graduates on clinical exposure, faculty mentorship, and board prep (AAMC & student surveys)')}
-              {renderScoreBar('Match Strength', place.scores.match_strength, '🎯', 'Based on NRMP match rates and placement into preferred specialties')}
-              {renderScoreBar('Community Score', place.scores.community_score, '👥', 'Student-reported ratings on peer support, collaboration, and admin responsiveness')}
-              {renderScoreBar('Lifestyle Balance', place.scores.lifestyle, '⚖️', 'Reflects schedule flexibility, location amenities, and student satisfaction surveys')}
-              {renderScoreBar('Low Burnout', 10 - place.scores.burnout, '🧘', 'Inverse of reported burnout — higher means better mental health support and workload balance')}
+              {renderScoreBar('Quality of Training', place.scores.quality_of_training, '🎓', 'MedStack composite score for clinical training quality')}
+              {renderScoreBar('Match Strength', place.scores.match_strength, '🎯', 'MedStack composite score for residency match strength')}
+              {renderScoreBar('Community Score', place.scores.community_score, '👥', 'MedStack composite score for peer and institutional support')}
+              {renderScoreBar('Lifestyle Balance', place.scores.lifestyle, '⚖️', 'MedStack composite score for schedule and location balance')}
+              {renderScoreBar('Low Burnout', 10 - place.scores.burnout, '🧘', 'Inverse of the MedStack burnout score (higher means lower estimated burnout)')}
             </div>
 
             {/* Quick Info Card */}
             <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-gray-50 rounded-lg p-4 text-center" title="In-state tuition per academic year (source: AAMC)">
+              <div className="bg-gray-50 rounded-lg p-4 text-center" title="Listed annual tuition">
                 <div className="text-2xl font-bold text-brand-red">{(place.metrics.tuition || 0) === 0 ? 'Free' : `$${Math.round((place.metrics.tuition || 0) / 1000)}K`}</div>
                 <div className="text-sm text-gray-600">Annual Tuition</div>
               </div>
@@ -306,7 +306,7 @@ export default function PlaceModal({ place, isOpen, onClose, initialDetails = nu
                 <div className="text-2xl font-bold text-brand-red">${Math.round(place.metrics.col_index || 0)}</div>
                 <div className="text-sm text-gray-600">Cost of Living (monthly)</div>
               </div>
-              <div className="bg-gray-50 rounded-lg p-4 text-center" title="Composite ranking based on training quality, match rates, and student satisfaction">
+              <div className="bg-gray-50 rounded-lg p-4 text-center" title="MedStack overall ranking">
                 <div className="text-2xl font-bold text-brand-red">#{place.rank_overall ? Math.round(place.rank_overall) : '?'}</div>
                 <div className="text-sm text-gray-600">National Ranking</div>
               </div>
@@ -314,37 +314,36 @@ export default function PlaceModal({ place, isOpen, onClose, initialDetails = nu
 
             {/* Data Source Attribution */}
             <p className="text-xs text-gray-400 mt-6 text-center">
-              Data sourced from AAMC, NRMP, and student-reported surveys. Scores are community-weighted averages.
+              Admissions and tuition figures come from publicly available data. Scores are MedStack composite scores.
             </p>
           </div>
         )
 
-      case 'guide':
+      case 'guide': {
+        const sections: { id: string; heading: string; paragraphs: string[] }[] = Array.isArray(placeData.guideSections)
+          ? placeData.guideSections
+          : Object.entries((placeData.guide || {}) as Record<string, string>).map(([id, text]) => ({ id, heading: id, paragraphs: [text] }))
         return (
           <div className="p-6">
             <div className="prose max-w-none">
-              <h3 className="text-lg font-semibold mb-4">What to Expect</h3>
+              <h3 className="text-lg font-semibold mb-4">School Profile</h3>
               <div className="space-y-6">
-                <div>
-                  <h4 className="font-medium mb-2">Overview</h4>
-                  <p className="text-gray-700">{placeData.guide?.overview}</p>
-                </div>
-                <div>
-                  <h4 className="font-medium mb-2">Curriculum</h4>
-                  <p className="text-gray-700">{placeData.guide?.curriculum}</p>
-                </div>
-                <div>
-                  <h4 className="font-medium mb-2">Clinical Rotations</h4>
-                  <p className="text-gray-700">{placeData.guide?.rotations}</p>
-                </div>
-                <div>
-                  <h4 className="font-medium mb-2">Residency Matching</h4>
-                  <p className="text-gray-700">{placeData.guide?.residencyMatching}</p>
-                </div>
+                {sections.map((section) => (
+                  <div key={section.id}>
+                    <h4 className="font-medium mb-2">{section.heading}</h4>
+                    {section.paragraphs.map((text, i) => (
+                      <p key={i} className="text-gray-700 mb-2">{text}</p>
+                    ))}
+                  </div>
+                ))}
               </div>
+              <p className="text-xs text-gray-400 mt-6">
+                Computed from MedStack&apos;s dataset. Averages cover the schools MedStack tracks.
+              </p>
             </div>
           </div>
         )
+      }
 
       case 'pros-cons':
         return (
@@ -356,7 +355,7 @@ export default function PlaceModal({ place, isOpen, onClose, initialDetails = nu
                   <span className="text-yellow-600">⭐</span>
                   <div>
                     <p className="text-yellow-800 font-medium">Premium Content Preview</p>
-                    <p className="text-yellow-700 text-sm">You can view this content, but click any item to unlock full insights and add your own reviews.</p>
+                    <p className="text-yellow-700 text-sm">These points are computed from MedStack&apos;s data. Upgrade to add your own reviews.</p>
                   </div>
                 </div>
               </div>
@@ -376,53 +375,12 @@ export default function PlaceModal({ place, isOpen, onClose, initialDetails = nu
                   )}
                 </h3>
                 <ul className="space-y-2">
-                  <li className="flex items-start space-x-2">
-                    <span className="text-green-500 mt-1">✓</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-green-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      Excellent clinical training reputation
-                    </button>
-                  </li>
-                  <li className="flex items-start space-x-2">
-                    <span className="text-green-500 mt-1">✓</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-green-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      Strong research opportunities
-                    </button>
-                  </li>
-                  <li className="flex items-start space-x-2">
-                    <span className="text-green-500 mt-1">✓</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-green-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      Diverse patient population for clinical experience
-                    </button>
-                  </li>
-                  <li className="flex items-start space-x-2">
-                    <span className="text-green-500 mt-1">✓</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-green-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      Strong alumni network and mentorship programs
-                    </button>
-                  </li>
-                  {!canInteractWithPremiumContent() && (
-                    <li className="flex items-start space-x-2">
+                  {((placeData.prosAndCons?.pros || []) as string[]).map((item) => (
+                    <li key={item} className="flex items-start space-x-2">
                       <span className="text-green-500 mt-1">✓</span>
-                      <button 
-                        className="text-left text-gray-500 italic"
-                        onClick={handlePremiumInteraction}
-                      >
-                        + 6 more insights from current students...
-                      </button>
+                      <span className="text-left text-gray-700">{item}</span>
                     </li>
-                  )}
+                  ))}
                 </ul>
               </div>
               <div>
@@ -438,44 +396,12 @@ export default function PlaceModal({ place, isOpen, onClose, initialDetails = nu
                   )}
                 </h3>
                 <ul className="space-y-2">
-                  <li className="flex items-start space-x-2">
-                    <span className="text-red-500 mt-1">×</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-red-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      High cost of living in the area
-                    </button>
-                  </li>
-                  <li className="flex items-start space-x-2">
-                    <span className="text-red-500 mt-1">×</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-red-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      Very competitive internal atmosphere
-                    </button>
-                  </li>
-                  <li className="flex items-start space-x-2">
-                    <span className="text-red-500 mt-1">×</span>
-                    <button 
-                      className="text-left text-gray-700 hover:text-red-700 transition-colors"
-                      onClick={canInteractWithPremiumContent() ? undefined : handlePremiumInteraction}
-                    >
-                      Limited parking and transportation challenges
-                    </button>
-                  </li>
-                  {!canInteractWithPremiumContent() && (
-                    <li className="flex items-start space-x-2">
+                  {((placeData.prosAndCons?.cons || []) as string[]).map((item) => (
+                    <li key={item} className="flex items-start space-x-2">
                       <span className="text-red-500 mt-1">×</span>
-                      <button 
-                        className="text-left text-gray-500 italic"
-                        onClick={handlePremiumInteraction}
-                      >
-                        + 4 more concerns from residents...
-                      </button>
+                      <span className="text-left text-gray-700">{item}</span>
                     </li>
-                  )}
+                  ))}
                 </ul>
               </div>
             </div>

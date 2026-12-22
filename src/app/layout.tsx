@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     default: 'MedStack - Medical School & Residency Explorer',
     template: '%s | MedStack',
   },
-  description: 'Explore and compare medical schools, residency programs, and rotation sites. Free tools for pre-med students including MCAT calculator, GPA calculator, application timeline, and match statistics.',
+  description: 'Compare 208+ US medical schools by MCAT, GPA, acceptance rate, and tuition, with free MCAT and GPA calculators and pre-med planning tools.',
   keywords: ['medical school', 'residency programs', 'MCAT calculator', 'GPA calculator', 'medical school admissions', 'residency match', 'pre-med tools', 'medical school rankings', 'rotation sites', 'medical school comparison'],
   metadataBase: new URL('https://mymedstack.com'),
   openGraph: {

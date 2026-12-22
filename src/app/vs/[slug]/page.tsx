@@ -1,351 +1,467 @@
-import { notFound } from 'next/navigation'
+import type { Metadata } from 'next'
+import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
-import { supabaseAdmin } from '@/lib/supabase-server'
 import { parseComparisonSlug, makeComparisonSlug } from '@/lib/comparisons-data'
+import {
+  comparisonsAmong,
+  fitDescription,
+  formatMoney,
+  formatNumber,
+  getAllSchools,
+  getShortSchoolName,
+  getTopRankedSchools,
+  degreeLabel,
+  num,
+  stateName,
+} from '@/lib/places-data'
+import { getStateRankingSlug } from '@/lib/rankings-data'
+import { Place } from '@/types'
 import Header from '@/components/Header'
+import { BreadcrumbJsonLd, JsonLd } from '@/components/StructuredData'
 
-interface SchoolData {
-  slug: string
-  name: string
-  type: string
-  city: string
-  state: string
-  rank_overall: number | null
-  tags: string[]
-  metrics: {
-    mcat_avg?: number
-    gpa_avg?: number
-    acceptance_rate?: number
-    tuition?: number
-    tuition_oos?: number
-    match_rate?: number
-    img_friendly?: boolean
-    step1_pass_rate?: number
-  }
+interface PageProps {
+  params: Promise<{ slug: string }>
 }
 
-function parseSchool(raw: Record<string, unknown>): SchoolData {
-  const metrics = typeof raw.metrics === 'string'
-    ? JSON.parse(raw.metrics)
-    : (raw.metrics || {})
-  const tags = Array.isArray(raw.tags)
-    ? raw.tags
-    : (typeof raw.tags === 'string' ? JSON.parse(raw.tags) : [])
+// Refresh comparison data daily; unknown pairs render on demand.
+export const revalidate = 86400
 
-  return {
-    slug: raw.slug as string,
-    name: raw.name as string,
-    type: raw.type as string,
-    city: raw.city as string,
-    state: raw.state as string,
-    rank_overall: raw.rank_overall as number | null,
-    tags,
-    metrics,
-  }
+// Pre-build the 435 comparisons among the top 30 schools; the rest render on demand.
+export async function generateStaticParams() {
+  const top = await getTopRankedSchools(30)
+  return comparisonsAmong(top).map((c) => ({ slug: c.href.replace('/vs/', '') }))
 }
 
-function shortName(name: string): string {
-  // Common abbreviations for long medical school names
-  const replacements: [RegExp, string][] = [
-    [/^University of California,?\s*/i, 'UC '],
-    [/^University of /i, 'U. of '],
-    [/ School of Medicine$/i, ''],
-    [/ College of Medicine$/i, ''],
-    [/ Medical School$/i, ''],
-    [/ Grossman /i, ' '],
-    [/ Perelman /i, 'Perelman '],
-    [/ Vagelos College.*$/i, ''],
-  ]
-  let short = name
-  for (const [pattern, replacement] of replacements) {
-    short = short.replace(pattern, replacement)
-  }
-  // If still too long, take first 4 words
-  if (short.length > 30) {
-    short = short.split(' ').slice(0, 4).join(' ')
-  }
-  return short.trim()
+type Resolved =
+  | { kind: 'ok'; a: Place; b: Place; schools: Place[] }
+  | { kind: 'not_found' }
+  | { kind: 'redirect'; to: string }
+  | { kind: 'error' }
+
+async function resolve(slug: string): Promise<Resolved> {
+  const parsed = parseComparisonSlug(slug)
+  if (!parsed || parsed.schoolA === parsed.schoolB) return { kind: 'not_found' }
+  const schools = await getAllSchools()
+  if (schools.length === 0) return { kind: 'error' }
+  const a = schools.find((s) => s.slug === parsed.schoolA)
+  const b = schools.find((s) => s.slug === parsed.schoolB)
+  if (!a || !b) return { kind: 'not_found' }
+  const canonical = makeComparisonSlug(a.slug, b.slug)
+  if (canonical !== slug) return { kind: 'redirect', to: `/vs/${canonical}` }
+  return { kind: 'ok', a, b, schools }
 }
 
-function fmt(val: number | undefined | null, type: 'money' | 'pct' | 'num' | 'gpa'): string {
+function metric(p: Place, key: string): number | null {
+  return num(((p.metrics || {}) as Record<string, unknown>)[key])
+}
+
+function score(p: Place, key: string): number | null {
+  return num(((p.scores || {}) as Record<string, unknown>)[key])
+}
+
+function ownership(p: Place): string {
+  const tags = p.tags || []
+  if (tags.includes('private')) return 'Private'
+  if (tags.includes('public')) return 'Public'
+  return 'Not listed'
+}
+
+function setting(p: Place): string {
+  const tags = p.tags || []
+  if (tags.includes('urban')) return 'Urban'
+  if (tags.includes('suburban')) return 'Suburban'
+  if (tags.includes('rural')) return 'Rural'
+  return 'Not listed'
+}
+
+function focus(p: Place): string {
+  const tags = p.tags || []
+  if (tags.includes('research-heavy')) return 'Research-heavy'
+  if (tags.includes('community-focused')) return 'Community-focused'
+  return 'Not listed'
+}
+
+function fmt(val: number | null, type: 'money' | 'pct' | 'num' | 'gpa' | 'score'): string {
   if (val == null) return 'N/A'
   switch (type) {
-    case 'money': return `$${val.toLocaleString()}`
+    case 'money': return formatMoney(val)
     case 'pct': return `${val}%`
     case 'gpa': return val.toFixed(2)
-    case 'num': return String(val)
+    case 'num': return formatNumber(val)
+    case 'score': return `${val}/10`
   }
 }
 
-export default async function ComparisonPage({ params }: { params: Promise<{ slug: string }> }) {
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  const parsed = parseComparisonSlug(slug)
+  const r = await resolve(slug)
+  if (r.kind === 'not_found') notFound()
+  if (r.kind === 'redirect') permanentRedirect(r.to)
+  if (r.kind === 'error') {
+    return {
+      title: 'Medical School Comparison',
+      robots: { index: false, follow: true },
+      alternates: { canonical: `https://mymedstack.com/vs/${slug}` },
+    }
+  }
 
-  if (!parsed) notFound()
+  const { a, b, schools } = r
+  const shortA = getShortSchoolName(a, schools)
+  const shortB = getShortSchoolName(b, schools)
+  const title = `${shortA} vs ${shortB}: Medical School Comparison`
 
-  const { data: rawSchools } = await supabaseAdmin
-    .from('places')
-    .select('*')
-    .in('slug', [parsed.schoolA, parsed.schoolB])
+  const parts: string[] = [`${shortA} vs ${shortB}:`]
+  const mA = metric(a, 'mcat_avg'), mB = metric(b, 'mcat_avg')
+  const accA = metric(a, 'acceptance_rate'), accB = metric(b, 'acceptance_rate')
+  const tA = metric(a, 'tuition'), tB = metric(b, 'tuition')
+  const facts: string[] = []
+  if (mA !== null && mB !== null) facts.push(`MCAT ${formatNumber(mA)} vs ${formatNumber(mB)}`)
+  if (accA !== null && accB !== null) facts.push(`acceptance ${accA}% vs ${accB}%`)
+  if (tA !== null && tB !== null) facts.push(`tuition ${formatMoney(tA)} vs ${formatMoney(tB)}`)
+  parts[0] = facts.length ? `${shortA} vs ${shortB}: ${facts.join(', ')}.` : `Compare ${shortA} and ${shortB}.`
+  const description = fitDescription([
+    parts[0],
+    'Side-by-side GPA, costs, and MedStack scores.',
+    'Compare the two medical schools on MedStack.',
+  ])
 
-  if (!rawSchools || rawSchools.length < 2) notFound()
+  return {
+    title,
+    description,
+    alternates: { canonical: `https://mymedstack.com/vs/${slug}` },
+    openGraph: {
+      title: `${title} | MedStack`,
+      description,
+      url: `https://mymedstack.com/vs/${slug}`,
+      type: 'website',
+      siteName: 'MedStack',
+    },
+  }
+}
 
-  const schoolA = parseSchool(rawSchools.find((s: Record<string, unknown>) => s.slug === parsed.schoolA)!)
-  const schoolB = parseSchool(rawSchools.find((s: Record<string, unknown>) => s.slug === parsed.schoolB)!)
+interface Row {
+  label: string
+  valA: string
+  valB: string
+  aNum?: number | null
+  bNum?: number | null
+  lowerWins?: boolean
+}
 
-  const a = schoolA.metrics
-  const b = schoolB.metrics
+export default async function ComparisonPage({ params }: PageProps) {
+  const { slug } = await params
+  const r = await resolve(slug)
+  if (r.kind === 'not_found') notFound()
+  if (r.kind === 'redirect') permanentRedirect(r.to)
+  if (r.kind === 'error') {
+    // Data temporarily unavailable. Throwing keeps any previously cached page.
+    throw new Error('Comparison data unavailable')
+  }
 
-  // Build rows for comparison table
-  const rows: { label: string; valA: string; valB: string; aNum?: number | null; bNum?: number | null; lowerWins?: boolean }[] = [
-    { label: 'Overall Rank', valA: schoolA.rank_overall ? `#${schoolA.rank_overall}` : 'N/A', valB: schoolB.rank_overall ? `#${schoolB.rank_overall}` : 'N/A', aNum: schoolA.rank_overall, bNum: schoolB.rank_overall, lowerWins: true },
-    { label: 'Location', valA: `${schoolA.city}, ${schoolA.state}`, valB: `${schoolB.city}, ${schoolB.state}` },
-    { label: 'School Type', valA: schoolA.tags.includes('private') ? 'Private' : schoolA.tags.includes('public') ? 'Public' : 'N/A', valB: schoolB.tags.includes('private') ? 'Private' : schoolB.tags.includes('public') ? 'Public' : 'N/A' },
-    { label: 'Acceptance Rate', valA: fmt(a.acceptance_rate, 'pct'), valB: fmt(b.acceptance_rate, 'pct'), aNum: a.acceptance_rate, bNum: b.acceptance_rate, lowerWins: true },
-    { label: 'Average MCAT', valA: fmt(a.mcat_avg, 'num'), valB: fmt(b.mcat_avg, 'num'), aNum: a.mcat_avg, bNum: b.mcat_avg },
-    { label: 'Average GPA', valA: fmt(a.gpa_avg, 'gpa'), valB: fmt(b.gpa_avg, 'gpa'), aNum: a.gpa_avg, bNum: b.gpa_avg },
-    { label: 'In-State Tuition', valA: fmt(a.tuition, 'money'), valB: fmt(b.tuition, 'money'), aNum: a.tuition, bNum: b.tuition, lowerWins: true },
-    { label: 'Out-of-State Tuition', valA: fmt(a.tuition_oos, 'money'), valB: fmt(b.tuition_oos, 'money'), aNum: a.tuition_oos, bNum: b.tuition_oos, lowerWins: true },
-    { label: 'IMG Friendly', valA: a.img_friendly ? 'Yes' : 'No', valB: b.img_friendly ? 'Yes' : 'No' },
+  const { a: schoolA, b: schoolB, schools } = r
+  const shortA = getShortSchoolName(schoolA, schools)
+  const shortB = getShortSchoolName(schoolB, schools)
+
+  const mcatA = metric(schoolA, 'mcat_avg'), mcatB = metric(schoolB, 'mcat_avg')
+  const gpaA = metric(schoolA, 'gpa_avg'), gpaB = metric(schoolB, 'gpa_avg')
+  const accA = metric(schoolA, 'acceptance_rate'), accB = metric(schoolB, 'acceptance_rate')
+  const tuitionA = metric(schoolA, 'tuition'), tuitionB = metric(schoolB, 'tuition')
+  const colA = metric(schoolA, 'col_index'), colB = metric(schoolB, 'col_index')
+  const resA = metric(schoolA, 'research_output'), resB = metric(schoolB, 'research_output')
+  const imgA = ((schoolA.metrics || {}) as Record<string, unknown>).img_friendly === true
+  const imgB = ((schoolB.metrics || {}) as Record<string, unknown>).img_friendly === true
+  const rankA = num(schoolA.rank_overall), rankB = num(schoolB.rank_overall)
+
+  const scoreKeys: { key: string; label: string; lowerWins?: boolean }[] = [
+    { key: 'quality_of_training', label: 'Training Quality Score' },
+    { key: 'match_strength', label: 'Match Strength Score' },
+    { key: 'lifestyle', label: 'Lifestyle Score' },
+    { key: 'community_score', label: 'Community Score' },
+    { key: 'burnout', label: 'Burnout Score (lower is better)', lowerWins: true },
   ]
 
-  // Determine "advantages" for each school
+  const rows: Row[] = [
+    { label: 'MedStack Overall Rank', valA: rankA ? `#${rankA}` : 'N/A', valB: rankB ? `#${rankB}` : 'N/A', aNum: rankA, bNum: rankB, lowerWins: true },
+    { label: 'Location', valA: `${schoolA.city}, ${schoolA.state}`, valB: `${schoolB.city}, ${schoolB.state}` },
+    { label: 'Degree', valA: degreeLabel(schoolA), valB: degreeLabel(schoolB) },
+    { label: 'School Type', valA: ownership(schoolA), valB: ownership(schoolB) },
+    { label: 'Setting', valA: setting(schoolA), valB: setting(schoolB) },
+    { label: 'Focus', valA: focus(schoolA), valB: focus(schoolB) },
+    { label: 'Acceptance Rate', valA: fmt(accA, 'pct'), valB: fmt(accB, 'pct'), aNum: accA, bNum: accB, lowerWins: true },
+    { label: 'Average MCAT', valA: fmt(mcatA, 'num'), valB: fmt(mcatB, 'num'), aNum: mcatA, bNum: mcatB },
+    { label: 'Average GPA', valA: fmt(gpaA, 'gpa'), valB: fmt(gpaB, 'gpa'), aNum: gpaA, bNum: gpaB },
+    { label: 'Listed Annual Tuition', valA: fmt(tuitionA, 'money'), valB: fmt(tuitionB, 'money'), aNum: tuitionA, bNum: tuitionB, lowerWins: true },
+    { label: 'Monthly Cost of Living', valA: fmt(colA, 'money'), valB: fmt(colB, 'money'), aNum: colA, bNum: colB, lowerWins: true },
+    { label: 'Research Output Score', valA: fmt(resA, 'score'), valB: fmt(resB, 'score'), aNum: resA, bNum: resB },
+    ...scoreKeys.map((s) => {
+      const va = score(schoolA, s.key), vb = score(schoolB, s.key)
+      return { label: s.label, valA: fmt(va, 'score'), valB: fmt(vb, 'score'), aNum: va, bNum: vb, lowerWins: s.lowerWins }
+    }),
+    { label: 'IMG Friendly', valA: imgA ? 'Yes' : 'No', valB: imgB ? 'Yes' : 'No' },
+  ]
+
+  // Rows where one school has the better value, by the row's direction.
   const advantagesA: string[] = []
   const advantagesB: string[] = []
-  rows.forEach(r => {
-    if (r.aNum == null || r.bNum == null) return
-    const aWins = r.lowerWins ? r.aNum < r.bNum : r.aNum > r.bNum
-    if (r.aNum === r.bNum) return
-    if (aWins) advantagesA.push(r.label)
-    else advantagesB.push(r.label)
+  rows.forEach((row) => {
+    if (row.aNum == null || row.bNum == null || row.aNum === row.bNum) return
+    const aWins = row.lowerWins ? row.aNum < row.bNum : row.aNum > row.bNum
+    if (aWins) advantagesA.push(row.label)
+    else advantagesB.push(row.label)
   })
 
-  // Get other top schools for "compare with" links
-  const { data: topSchools } = await supabaseAdmin
-    .from('places')
-    .select('slug, name')
-    .eq('type', 'school')
-    .not('rank_overall', 'is', null)
-    .order('rank_overall', { ascending: true })
-    .limit(20)
+  // Exact computed differences ---------------------------------------------
+  const differences: { heading: string; text: string }[] = []
 
-  const otherSchools = (topSchools || []).filter(
-    s => s.slug !== schoolA.slug && s.slug !== schoolB.slug
-  ).slice(0, 8)
+  if (mcatA !== null && mcatB !== null) {
+    const d = Math.round(Math.abs(mcatA - mcatB) * 10) / 10
+    differences.push({
+      heading: 'MCAT',
+      text: d === 0
+        ? `Both schools report the same average MCAT score of ${formatNumber(mcatA)}.`
+        : `The average MCAT at ${mcatA > mcatB ? shortA : shortB} is ${d} point${d === 1 ? '' : 's'} higher (${formatNumber(Math.max(mcatA, mcatB))} vs ${formatNumber(Math.min(mcatA, mcatB))}).`,
+    })
+  }
+  if (gpaA !== null && gpaB !== null) {
+    const d = Math.abs(gpaA - gpaB)
+    differences.push({
+      heading: 'GPA',
+      text: d < 0.005
+        ? `Both schools report the same average GPA of ${gpaA.toFixed(2)}.`
+        : `The average GPA at ${gpaA > gpaB ? shortA : shortB} is ${d.toFixed(2)} higher (${Math.max(gpaA, gpaB).toFixed(2)} vs ${Math.min(gpaA, gpaB).toFixed(2)}).`,
+    })
+  }
+  if (accA !== null && accB !== null) {
+    const d = Math.round(Math.abs(accA - accB) * 10) / 10
+    const lower = accA < accB ? shortA : shortB
+    const ratio = Math.min(accA, accB) > 0 ? Math.max(accA, accB) / Math.min(accA, accB) : null
+    differences.push({
+      heading: 'Acceptance Rate',
+      text: d === 0
+        ? `Both schools list a ${accA}% acceptance rate.`
+        : `${lower} is more selective, with an acceptance rate ${d} percentage points lower (${Math.min(accA, accB)}% vs ${Math.max(accA, accB)}%)${ratio && ratio >= 1.5 ? `. The other school admits about ${ratio.toFixed(1)} times as large a share of applicants` : ''}.`,
+    })
+  }
+  if (tuitionA !== null && tuitionB !== null) {
+    const d = Math.abs(tuitionA - tuitionB)
+    const cheaper = tuitionA < tuitionB ? shortA : shortB
+    differences.push({
+      heading: 'Tuition',
+      text: d === 0
+        ? `Both schools list the same annual tuition of ${formatMoney(tuitionA)}.`
+        : `${cheaper} lists ${formatMoney(d)} less in annual tuition (${formatMoney(Math.min(tuitionA, tuitionB))} vs ${formatMoney(Math.max(tuitionA, tuitionB))}). Over four years that is an estimated ${formatMoney(d * 4)} difference in tuition alone (${formatMoney(Math.min(tuitionA, tuitionB) * 4)} vs ${formatMoney(Math.max(tuitionA, tuitionB) * 4)}), before fees, living costs, or aid.`,
+    })
+  }
+  if (colA !== null && colB !== null && colA > 0 && colB > 0) {
+    const d = Math.abs(colA - colB)
+    differences.push({
+      heading: 'Cost of Living',
+      text: d === 0
+        ? `Both areas have the same estimated monthly cost of living (${formatMoney(colA)}).`
+        : `The estimated monthly cost of living near ${colA < colB ? shortA : shortB} is ${formatMoney(d)} lower (${formatMoney(Math.min(colA, colB))} vs ${formatMoney(Math.max(colA, colB))}), about ${formatMoney(d * 12)} per year.`,
+    })
+  }
 
-  // JSON-LD structured data — safe: all values are from our database, not user input
-  const jsonLdString = JSON.stringify({
+  const scoreDiffs = scoreKeys
+    .map((s) => {
+      const va = score(schoolA, s.key), vb = score(schoolB, s.key)
+      if (va === null || vb === null) return null
+      const name = s.label.replace(' (lower is better)', '').replace(' Score', '').toLowerCase()
+      if (va === vb) return `both score ${va} on ${name}`
+      const better = s.lowerWins ? (va < vb ? shortA : shortB) : (va > vb ? shortA : shortB)
+      const gap = Math.abs(va - vb)
+      return s.lowerWins
+        ? `${better} has the lower burnout score by ${gap} point${gap === 1 ? '' : 's'} (${Math.min(va, vb)} vs ${Math.max(va, vb)})`
+        : `${better} leads on ${name} by ${gap} point${gap === 1 ? '' : 's'} (${Math.max(va, vb)} vs ${Math.min(va, vb)})`
+    })
+    .filter((x): x is string => x !== null)
+  if (scoreDiffs.length) {
+    differences.push({
+      heading: 'MedStack Composite Scores',
+      text: `On MedStack's 0 to 10 composite scores, ${scoreDiffs.join('; ')}.`,
+    })
+  }
+
+  const profileDiffs: string[] = []
+  if (degreeLabel(schoolA) !== degreeLabel(schoolB)) {
+    profileDiffs.push(`${shortA} grants the ${degreeLabel(schoolA)} degree, while ${shortB} grants the ${degreeLabel(schoolB)} degree.`)
+  }
+  if (ownership(schoolA) !== ownership(schoolB) && ownership(schoolA) !== 'Not listed' && ownership(schoolB) !== 'Not listed') {
+    profileDiffs.push(`${shortA} is ${ownership(schoolA).toLowerCase()} and ${shortB} is ${ownership(schoolB).toLowerCase()}.`)
+  } else if (ownership(schoolA) === ownership(schoolB) && ownership(schoolA) !== 'Not listed') {
+    profileDiffs.push(`Both are ${ownership(schoolA).toLowerCase()} schools.`)
+  }
+  if (setting(schoolA) !== setting(schoolB) && setting(schoolA) !== 'Not listed' && setting(schoolB) !== 'Not listed') {
+    profileDiffs.push(`MedStack classifies ${shortA} as ${setting(schoolA).toLowerCase()} and ${shortB} as ${setting(schoolB).toLowerCase()}.`)
+  }
+  if (focus(schoolA) !== focus(schoolB) && focus(schoolA) !== 'Not listed' && focus(schoolB) !== 'Not listed') {
+    profileDiffs.push(`${shortA} is tagged ${focus(schoolA).toLowerCase()}, while ${shortB} is tagged ${focus(schoolB).toLowerCase()}.`)
+  }
+  if (imgA !== imgB) {
+    profileDiffs.push(`Only ${imgA ? shortA : shortB} is marked IMG-friendly in MedStack's data.`)
+  }
+  if (schoolA.state === schoolB.state) {
+    profileDiffs.push(`Both schools are in ${stateName(schoolA.state)}.`)
+  } else {
+    profileDiffs.push(`${shortA} is in ${schoolA.city}, ${stateName(schoolA.state)}, and ${shortB} is in ${schoolB.city}, ${stateName(schoolB.state)}.`)
+  }
+  if (profileDiffs.length) differences.push({ heading: 'Profile', text: profileDiffs.join(' ') })
+
+  // Internal links -----------------------------------------------------------
+  const top = await getTopRankedSchools(20)
+  const otherSchools = top.filter((s) => s.slug !== schoolA.slug && s.slug !== schoolB.slug).slice(0, 8)
+  const stateLinks = Array.from(new Set([schoolA.state, schoolB.state]))
+    .map((code) => ({ code, slug: getStateRankingSlug(code) }))
+    .filter((s): s is { code: string; slug: string } => !!s.slug)
+
+  const articleJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: `${schoolA.name} vs ${schoolB.name}`,
-    description: `Side-by-side comparison of ${schoolA.name} and ${schoolB.name} medical schools.`,
-    publisher: {
-      '@type': 'Organization',
-      name: 'MedStack',
-      url: 'https://mymedstack.com',
-    },
-  })
+    description: `Side-by-side comparison of ${schoolA.name} and ${schoolB.name}.`,
+    dateModified: [schoolA.updated_at, schoolB.updated_at].filter(Boolean).sort().pop(),
+    author: { '@type': 'Organization', name: 'MedStack', url: 'https://mymedstack.com' },
+    publisher: { '@type': 'Organization', name: 'MedStack', url: 'https://mymedstack.com' },
+    mainEntityOfPage: `https://mymedstack.com/vs/${slug}`,
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
-      {/* JSON-LD: safe — all values are server-generated from our own database */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdString }}
+      <JsonLd data={articleJsonLd} />
+      <BreadcrumbJsonLd
+        items={[
+          { name: 'Home', path: '/' },
+          { name: 'Medical Schools', path: '/schools' },
+          { name: `${shortA} vs ${shortB}`, path: `/vs/${slug}` },
+        ]}
       />
 
       <div className="max-w-5xl mx-auto px-4 py-8">
-        {/* Breadcrumb */}
         <nav className="text-sm text-gray-500 mb-6">
           <Link href="/" className="hover:text-brand-red">Home</Link>
           {' / '}
-          <Link href="/compare" className="hover:text-brand-red">Compare</Link>
+          <Link href="/schools" className="hover:text-brand-red">Medical Schools</Link>
           {' / '}
-          <span className="text-gray-900">{schoolA.name} vs {schoolB.name}</span>
+          <span className="text-gray-900">{shortA} vs {shortB}</span>
         </nav>
 
-        {/* H1 */}
         <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">
           {schoolA.name} vs {schoolB.name}
         </h1>
         <p className="text-lg text-gray-600 mb-8 max-w-3xl">
-          A detailed side-by-side comparison of these two medical schools to help you decide which program is the best fit for your goals.
+          A side-by-side comparison of admissions data, tuition, cost of living, and MedStack composite scores for these two medical schools.
         </p>
 
-        {/* Quick verdict cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-          <div className="bg-white rounded-lg border-2 border-red-100 p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-bold bg-red-100 text-brand-red px-2 py-0.5 rounded">A</span>
-              <Link href={`/place/${schoolA.slug}`} className="font-bold text-gray-900 hover:text-brand-red">
-                {schoolA.name}
-              </Link>
-            </div>
-            <div className="text-sm text-gray-600">
-              {schoolA.city}, {schoolA.state} {schoolA.rank_overall && `· Ranked #${schoolA.rank_overall}`}
-            </div>
-            {advantagesA.length > 0 && (
-              <div className="mt-3">
-                <div className="text-xs font-semibold text-gray-500 mb-1">Advantages:</div>
-                <div className="flex flex-wrap gap-1">
-                  {advantagesA.map(adv => (
-                    <span key={adv} className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">{adv}</span>
-                  ))}
-                </div>
+          {[{ s: schoolA, adv: advantagesA, tag: 'A', cls: 'border-red-100', tagCls: 'bg-red-100 text-brand-red', rank: rankA },
+            { s: schoolB, adv: advantagesB, tag: 'B', cls: 'border-blue-100', tagCls: 'bg-blue-100 text-blue-700', rank: rankB }].map(({ s, adv, tag, cls, tagCls, rank }) => (
+            <div key={s.slug} className={`bg-white rounded-lg border-2 ${cls} p-5`}>
+              <div className="flex items-center gap-2 mb-2">
+                <span className={`text-xs font-bold px-2 py-0.5 rounded ${tagCls}`}>{tag}</span>
+                <Link href={`/place/${s.slug}`} className="font-bold text-gray-900 hover:text-brand-red">
+                  {s.name}
+                </Link>
               </div>
-            )}
-          </div>
-
-          <div className="bg-white rounded-lg border-2 border-blue-100 p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded">B</span>
-              <Link href={`/place/${schoolB.slug}`} className="font-bold text-gray-900 hover:text-brand-red">
-                {schoolB.name}
-              </Link>
-            </div>
-            <div className="text-sm text-gray-600">
-              {schoolB.city}, {schoolB.state} {schoolB.rank_overall && `· Ranked #${schoolB.rank_overall}`}
-            </div>
-            {advantagesB.length > 0 && (
-              <div className="mt-3">
-                <div className="text-xs font-semibold text-gray-500 mb-1">Advantages:</div>
-                <div className="flex flex-wrap gap-1">
-                  {advantagesB.map(adv => (
-                    <span key={adv} className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">{adv}</span>
-                  ))}
-                </div>
+              <div className="text-sm text-gray-600">
+                {s.city}, {s.state}{rank ? ` (MedStack rank #${rank})` : ''}
               </div>
-            )}
-          </div>
+              {adv.length > 0 && (
+                <div className="mt-3">
+                  <div className="text-xs font-semibold text-gray-500 mb-1">Stronger on:</div>
+                  <div className="flex flex-wrap gap-1">
+                    {adv.map((label) => (
+                      <span key={label} className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">{label}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
 
-        {/* Comparison Table */}
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden mb-8">
           <table className="w-full">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200">
                 <th className="text-left px-4 py-3 text-sm font-semibold text-gray-700 w-1/3">Metric</th>
                 <th className="text-center px-4 py-3 text-sm font-semibold text-brand-red">
-                  <span className="hidden sm:inline">{schoolA.name}</span>
+                  <span className="hidden sm:inline">{shortA}</span>
                   <span className="sm:hidden">School A</span>
                 </th>
                 <th className="text-center px-4 py-3 text-sm font-semibold text-blue-700">
-                  <span className="hidden sm:inline">{schoolB.name}</span>
+                  <span className="hidden sm:inline">{shortB}</span>
                   <span className="sm:hidden">School B</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, i) => (
-                <tr key={row.label} className={`border-b border-gray-100 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
-                  <td className="px-4 py-3 text-sm font-medium text-gray-700">{row.label}</td>
-                  <td className="px-4 py-3 text-sm text-center text-gray-900">
-                    {row.valA}
-                    {row.aNum != null && row.bNum != null && row.aNum !== row.bNum && (
-                      <span className="ml-1.5">
-                        {(row.lowerWins ? row.aNum < row.bNum : row.aNum > row.bNum)
-                          ? <span className="text-green-600 text-xs">&#x2713;</span>
-                          : null}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-sm text-center text-gray-900">
-                    {row.valB}
-                    {row.aNum != null && row.bNum != null && row.aNum !== row.bNum && (
-                      <span className="ml-1.5">
-                        {(row.lowerWins ? row.bNum < row.aNum : row.bNum > row.aNum)
-                          ? <span className="text-green-600 text-xs">&#x2713;</span>
-                          : null}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((row, i) => {
+                const comparable = row.aNum != null && row.bNum != null && row.aNum !== row.bNum
+                const aWins = comparable && (row.lowerWins ? row.aNum! < row.bNum! : row.aNum! > row.bNum!)
+                return (
+                  <tr key={row.label} className={`border-b border-gray-100 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
+                    <td className="px-4 py-3 text-sm font-medium text-gray-700">{row.label}</td>
+                    <td className="px-4 py-3 text-sm text-center text-gray-900">
+                      {row.valA}
+                      {comparable && aWins && <span className="ml-1.5 text-green-600 text-xs">&#x2713;</span>}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-center text-gray-900">
+                      {row.valB}
+                      {comparable && !aWins && <span className="ml-1.5 text-green-600 text-xs">&#x2713;</span>}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
 
-        {/* SEO content - detailed analysis */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-8">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Detailed Analysis</h2>
-          <div className="space-y-4 text-gray-700 text-sm leading-relaxed">
-            {a.acceptance_rate != null && b.acceptance_rate != null && (
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-1">Admissions Competitiveness</h3>
-                <p>
-                  {schoolA.name} has an acceptance rate of {a.acceptance_rate}%,
-                  {a.acceptance_rate < b.acceptance_rate
-                    ? ` making it more selective than ${schoolB.name} at ${b.acceptance_rate}%.`
-                    : a.acceptance_rate > b.acceptance_rate
-                    ? ` while ${schoolB.name} is more selective at ${b.acceptance_rate}%.`
-                    : ` matching ${schoolB.name}'s ${b.acceptance_rate}%.`}
-                  {a.mcat_avg && b.mcat_avg && ` Average MCAT scores are ${a.mcat_avg} and ${b.mcat_avg} respectively.`}
-                </p>
-              </div>
-            )}
-
-            {a.tuition != null && b.tuition != null && (
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-1">Cost of Attendance</h3>
-                <p>
-                  In-state tuition at {schoolA.name} is {fmt(a.tuition, 'money')} compared to {fmt(b.tuition, 'money')} at {schoolB.name}.
-                  {a.tuition < b.tuition
-                    ? ` ${schoolA.name} offers a more affordable option, saving students ${fmt(b.tuition - a.tuition, 'money')} per year.`
-                    : a.tuition > b.tuition
-                    ? ` ${schoolB.name} is the more affordable choice, with savings of ${fmt(a.tuition - b.tuition, 'money')} per year.`
-                    : ' Both programs have comparable tuition costs.'}
-                </p>
-              </div>
-            )}
-
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1">Location</h3>
-              <p>
-                {schoolA.name} is located in {schoolA.city}, {schoolA.state}, while {schoolB.name} is in {schoolB.city}, {schoolB.state}.
-                Both locations offer unique clinical training environments and lifestyle considerations for medical students.
-              </p>
+        {differences.length > 0 && (
+          <div className="bg-white rounded-lg border border-gray-200 p-6 mb-8">
+            <h2 className="text-xl font-bold text-gray-900 mb-4">Key Differences</h2>
+            <div className="space-y-4 text-gray-700 text-sm leading-relaxed">
+              {differences.map((d) => (
+                <div key={d.heading}>
+                  <h3 className="font-semibold text-gray-900 mb-1">{d.heading}</h3>
+                  <p>{d.text}</p>
+                </div>
+              ))}
             </div>
           </div>
+        )}
+
+        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-8">
+          <h2 className="text-xl font-bold text-gray-900 mb-3">School Profiles and State Rankings</h2>
+          <ul className="space-y-2 text-sm">
+            <li><Link href={`/place/${schoolA.slug}`} className="text-brand-red hover:underline">{schoolA.name} profile</Link></li>
+            <li><Link href={`/place/${schoolB.slug}`} className="text-brand-red hover:underline">{schoolB.name} profile</Link></li>
+            {stateLinks.map((s) => (
+              <li key={s.code}>
+                <Link href={`/rankings/${s.slug}`} className="text-brand-red hover:underline">Best Medical Schools in {stateName(s.code)}</Link>
+              </li>
+            ))}
+            <li><Link href="/tools/school-comparison" className="text-brand-red hover:underline">Medical school comparison tool</Link></li>
+          </ul>
         </div>
 
-        {/* CTA */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-8 text-center">
-          <h2 className="text-xl font-bold text-gray-900 mb-2">Want a Deeper Comparison?</h2>
-          <p className="text-gray-600 mb-4 text-sm">
-            Use our interactive comparison tool to compare these schools across 20+ data points.
-          </p>
-          <div className="flex flex-wrap gap-3 justify-center">
-            <Link href="/compare" className="bg-brand-red text-white px-5 py-2.5 rounded-lg font-medium hover:bg-red-700 transition-colors">
-              Full Comparison Tool
-            </Link>
-            <Link href={`/place/${schoolA.slug}`} className="border border-gray-300 text-gray-700 px-5 py-2.5 rounded-lg font-medium hover:bg-gray-50 transition-colors">
-              View {shortName(schoolA.name)}
-            </Link>
-            <Link href={`/place/${schoolB.slug}`} className="border border-gray-300 text-gray-700 px-5 py-2.5 rounded-lg font-medium hover:bg-gray-50 transition-colors">
-              View {shortName(schoolB.name)}
-            </Link>
-          </div>
-        </div>
-
-        {/* Compare with other schools — internal linking */}
         {otherSchools.length > 0 && (
           <div className="mb-8">
             <h2 className="text-xl font-bold text-gray-900 mb-4">Compare With Other Top Schools</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {otherSchools.map(school => (
+              {otherSchools.map((school) => (
                 <div key={school.slug} className="flex gap-2">
                   <Link
                     href={`/vs/${makeComparisonSlug(schoolA.slug, school.slug)}`}
                     className="flex-1 bg-white rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-brand-red transition-colors"
                   >
-                    {shortName(schoolA.name)} vs {shortName(school.name)}
+                    {shortA} vs {getShortSchoolName(school, schools)}
                   </Link>
                   <Link
                     href={`/vs/${makeComparisonSlug(schoolB.slug, school.slug)}`}
                     className="flex-1 bg-white rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-brand-red transition-colors"
                   >
-                    {shortName(schoolB.name)} vs {shortName(school.name)}
+                    {shortB} vs {getShortSchoolName(school, schools)}
                   </Link>
                 </div>
               ))}
@@ -354,7 +470,7 @@ export default async function ComparisonPage({ params }: { params: Promise<{ slu
         )}
 
         <p className="text-xs text-gray-400 text-center mt-8">
-          Data sourced from publicly available information. Always verify details directly with each institution.
+          Figures come from MedStack&apos;s dataset of publicly available admissions and tuition data. Scores are MedStack composite scores. Always verify details directly with each institution.
         </p>
       </div>
     </div>

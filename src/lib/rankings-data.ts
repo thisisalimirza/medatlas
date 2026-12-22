@@ -51,36 +51,58 @@ const REGION_NAMES: Record<string, string> = {
   west: 'the West Coast',
 }
 
-// Generate state pages
-function generateStatePages(): RankingPageDef[] {
-  const statesWithSchools = [
-    'AL', 'AR', 'AZ', 'CA', 'CO', 'CT', 'DC', 'FL', 'GA', 'HI',
-    'IA', 'ID', 'IL', 'IN', 'KS', 'KY', 'LA', 'MA', 'MD', 'ME',
-    'MI', 'MN', 'MO', 'MS', 'MT', 'NC', 'ND', 'NE', 'NH', 'NJ',
-    'NM', 'NV', 'NY', 'OH', 'OK', 'OR', 'PA', 'PR', 'RI', 'SC',
-    'SD', 'TN', 'TX', 'UT', 'VA', 'VT', 'WA', 'WI', 'WV',
-  ]
+// States (plus DC and PR) that have at least one school in the dataset.
+export const STATES_WITH_SCHOOLS = [
+  'AL', 'AR', 'AZ', 'CA', 'CO', 'CT', 'DC', 'FL', 'GA', 'HI',
+  'IA', 'ID', 'IL', 'IN', 'KS', 'KY', 'LA', 'MA', 'MD', 'ME',
+  'MI', 'MN', 'MO', 'MS', 'MT', 'NC', 'ND', 'NE', 'NH', 'NJ',
+  'NM', 'NV', 'NY', 'OH', 'OK', 'OR', 'PA', 'PR', 'RI', 'SC',
+  'SD', 'TN', 'TX', 'UT', 'VA', 'VT', 'WA', 'WI', 'WV',
+]
 
-  return statesWithSchools.map(code => {
+export function stateRankingSlugFromName(name: string): string {
+  return `best-medical-schools-in-${name.toLowerCase().replace(/\s+/g, '-')}`
+}
+
+// Slug of the state ranking page for a two-letter state code, or null when
+// MedStack has no ranking page for that state.
+export function getStateRankingSlug(code: string | null | undefined): string | null {
+  if (!code) return null
+  const upper = code.toUpperCase()
+  if (!STATES_WITH_SCHOOLS.includes(upper)) return null
+  const name = STATE_NAMES[upper]
+  return name ? stateRankingSlugFromName(name) : null
+}
+
+export function getRegionForState(code: string | null | undefined): string | null {
+  if (!code) return null
+  const entry = Object.entries(REGIONS).find(([, states]) => states.includes(code.toUpperCase()))
+  return entry ? entry[0] : null
+}
+
+// Generate state pages. The intro avoids MD-only or DO-only wording because the
+// page itself states the real MD and DO counts computed from the listed schools.
+function generateStatePages(): RankingPageDef[] {
+  return STATES_WITH_SCHOOLS.map(code => {
     const name = STATE_NAMES[code] || code
-    const slug = `best-medical-schools-in-${name.toLowerCase().replace(/\s+/g, '-')}`
+    const slug = stateRankingSlugFromName(name)
     return {
       slug,
       title: `Best Medical Schools in ${name} (${new Date().getFullYear()} Rankings)`,
       h1: `Best Medical Schools in ${name}`,
-      description: `Compare all medical schools in ${name} ranked by acceptance rate, MCAT scores, GPA requirements, tuition costs, and student reviews. Find the right program for you.`,
+      description: `Compare medical schools in ${name} by acceptance rate, MCAT, GPA, and tuition. See every MD and DO program MedStack tracks in ${name}, ranked.`,
       keywords: [
         `medical schools in ${name}`,
         `best medical schools ${name}`,
         `${name} medical school rankings`,
-        `${name} MD programs`,
+        `${name} MD and DO programs`,
         `medical school ${name} acceptance rate`,
       ],
       filterType: 'state' as const,
       filterValue: code,
       sortBy: 'rank_overall' as const,
       sortAsc: true,
-      intro: `${name} is home to some of the nation's top medical schools. Whether you're a ${name} resident looking for in-state tuition benefits or an out-of-state applicant drawn to the state's programs, this guide ranks every accredited MD program in ${name} by admissions data, student outcomes, and overall quality.`,
+      intro: `This page lists the medical schools in ${name} that MedStack tracks, ordered by MedStack's overall ranking, with each school's admissions data and listed tuition side by side.`,
       highlightMetric: 'acceptance_rate',
     }
   })
@@ -99,13 +121,13 @@ function generateRegionPages(): RankingPageDef[] {
         `medical schools ${regionName}`,
         `best medical schools ${regionName}`,
         `${regionName} medical school rankings`,
-        `MD programs ${regionName} US`,
+        `medical schools ${regionName} US`,
       ],
       filterType: 'region' as const,
       filterValue: key,
       sortBy: 'rank_overall' as const,
       sortAsc: true,
-      intro: `The ${regionName.replace('the ', '')} region of the United States offers a diverse range of medical education options across ${states.length} states. From research powerhouses to community-focused programs, here are all the medical schools in ${regionName}, ranked by overall quality.`,
+      intro: `This page lists the medical schools MedStack tracks across ${states.length} states and territories in ${regionName}, ordered by MedStack's overall ranking, with admissions data and listed tuition for each school.`,
       highlightMetric: 'acceptance_rate',
     }
   })
@@ -123,7 +145,7 @@ const featurePages: RankingPageDef[] = [
     filterValue: 'img_friendly',
     sortBy: 'rank_overall',
     sortAsc: true,
-    intro: 'International Medical Graduates (IMGs) face unique challenges when applying to US medical schools. These schools have demonstrated a track record of welcoming and supporting international graduates, with established pathways and support systems for IMG applicants.',
+    intro: 'International applicants face extra hurdles when applying to US medical schools. These are the schools marked as IMG-friendly in MedStack\'s dataset. Always confirm current international applicant policies directly with each school.',
     highlightMetric: 'acceptance_rate',
   },
   {
@@ -169,13 +191,13 @@ const featurePages: RankingPageDef[] = [
     slug: 'top-ranked-medical-schools',
     title: `Top Ranked Medical Schools in the US (${new Date().getFullYear()} Rankings)`,
     h1: 'Top Ranked Medical Schools',
-    description: 'The highest-ranked medical schools in the United States. Compare top programs by research output, student outcomes, match rates, and overall prestige.',
+    description: 'The highest-ranked medical schools in the United States. Compare top programs by MCAT, GPA, acceptance rate, tuition, and MedStack composite scores.',
     keywords: ['top medical schools', 'best medical schools', 'medical school rankings', 'top 50 medical schools', 'best MD programs'],
     filterType: 'feature',
     filterValue: 'top_ranked',
     sortBy: 'rank_overall',
     sortAsc: true,
-    intro: 'These are the highest-ranked medical schools in the United States, evaluated across multiple dimensions including academic quality, research output, student satisfaction, and residency match outcomes.',
+    intro: 'These are the highest-ranked medical schools in the United States, ordered by MedStack\'s overall ranking, which combines admissions data, research output, and MedStack composite scores for training quality and match strength.',
     highlightMetric: 'rank_overall',
   },
   {

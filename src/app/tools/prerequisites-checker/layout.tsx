@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { BreadcrumbJsonLd } from '@/components/StructuredData'
 
 export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/tools/prerequisites-checker',
   },
-  title: 'Medical School Prerequisites Checker | MedStack',
+  title: 'Medical School Prerequisites Checker',
   description: 'Track your medical school prerequisite courses. Check off completed requirements for biology, chemistry, physics, and more. Free prerequisite tracker for pre-med students.',
   keywords: ['medical school prerequisites', 'pre-med requirements', 'med school prerequisite checker', 'pre-med course requirements', 'BCPM courses'],
   openGraph: {
@@ -15,5 +16,15 @@ export const metadata: Metadata = {
 }
 
 export default function PrerequisitesCheckerLayout({ children }: { children: React.ReactNode }) {
-  return children
+  return (
+    <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: 'Home', path: '/' },
+          { name: 'Prerequisites Checker', path: '/tools/prerequisites-checker' },
+        ]}
+      />
+      {children}
+    </>
+  )
 }

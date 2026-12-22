@@ -1,5 +1,9 @@
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { getRankingPageBySlug, getAllRankingPages } from '@/lib/rankings-data'
+
+// Every ranking slug is known at build time; anything else is a real 404.
+export const dynamicParams = false
 
 export async function generateStaticParams() {
   return getAllRankingPages().map(page => ({ slug: page.slug }))
@@ -9,12 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const page = getRankingPageBySlug(slug)
 
-  if (!page) {
-    return {
-      title: 'Medical School Rankings',
-      description: 'Compare and rank medical schools across the United States.',
-    }
-  }
+  if (!page) notFound()
 
   return {
     title: page.title,

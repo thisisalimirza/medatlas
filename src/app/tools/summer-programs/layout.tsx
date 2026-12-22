@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { BreadcrumbJsonLd } from '@/components/StructuredData'
 
 export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/tools/summer-programs',
   },
-  title: 'Medical Summer Programs & Research Opportunities | MedStack',
+  title: 'Medical Summer Programs & Research Opportunities',
   description: 'Find summer research programs, clinical experiences, and enrichment opportunities for pre-med and medical students. Browse programs by type, deadline, and eligibility.',
   keywords: ['medical summer programs', 'pre-med summer research', 'medical student research programs', 'summer clinical experience', 'NIH summer internship medicine'],
   openGraph: {
@@ -15,5 +16,15 @@ export const metadata: Metadata = {
 }
 
 export default function SummerProgramsLayout({ children }: { children: React.ReactNode }) {
-  return children
+  return (
+    <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: 'Home', path: '/' },
+          { name: 'Summer Programs', path: '/tools/summer-programs' },
+        ]}
+      />
+      {children}
+    </>
+  )
 }

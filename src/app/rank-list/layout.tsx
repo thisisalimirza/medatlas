@@ -4,7 +4,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/rank-list',
   },
-  title: 'Residency Rank List Builder – Program Comparison & Match Strategy | MedStack',
+  title: 'Residency Rank List Builder: Program Comparison & Match Strategy',
   description: 'Build and organize your residency rank list with structured program evaluations. Compare programs across 7 dimensions, track interview impressions, and optimize your Match strategy. Free for medical students.',
   keywords: ['residency rank list builder', 'NRMP Match strategy', 'program comparison', 'residency interview tracker', 'rank list tool', 'match day preparation', 'residency application'],
   openGraph: {

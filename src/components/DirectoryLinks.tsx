@@ -54,6 +54,11 @@ export default function DirectoryLinks({
             </ul>
           </details>
         )}
+        <p className="text-sm">
+          <Link href="/rankings" className="font-semibold text-gray-700 hover:text-brand-red">
+            Medical school rankings by category, region, and state
+          </Link>
+        </p>
       </div>
     </section>
   )

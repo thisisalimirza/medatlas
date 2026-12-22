@@ -1,13 +1,16 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, ReactNode } from 'react'
 import { Place } from '@/types'
 import PlaceCard from '@/components/PlaceCard'
 import FilterSidebar from '@/components/FilterSidebar'
 import PlaceModal from '@/components/PlaceModal'
 import Header from '@/components/Header'
 
-export default function SchoolsClient({ initialPlaces = [] }: { initialPlaces?: Place[] }) {
+const INITIAL_CARD_COUNT = 24
+const CARD_BATCH_SIZE = 48
+
+export default function SchoolsClient({ initialPlaces = [], intro }: { initialPlaces?: Place[]; intro?: ReactNode }) {
   const [places, setPlaces] = useState<Place[]>(initialPlaces)
   const [loading, setLoading] = useState(initialPlaces.length === 0)
   // Schools rendered on the server are already loaded; skip the first client refetch.
@@ -17,6 +20,13 @@ export default function SchoolsClient({ initialPlaces = [] }: { initialPlaces?: 
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isFiltersSidebarOpen, setIsFiltersSidebarOpen] = useState(false)
+  // Render an initial batch of cards to keep the first paint light. Search and
+  // filters still run over every place in state; all school links stay
+  // crawlable in the server-rendered directory below the grid.
+  const [visibleCount, setVisibleCount] = useState(INITIAL_CARD_COUNT)
+  useEffect(() => {
+    setVisibleCount(INITIAL_CARD_COUNT)
+  }, [searchQuery, filters])
 
   useEffect(() => {
     if (skipInitialFetch.current && !searchQuery) {
@@ -113,8 +123,9 @@ export default function SchoolsClient({ initialPlaces = [] }: { initialPlaces?: 
               </div>
 
               <h1 className="text-xl sm:text-3xl font-bold mb-4">
-                Medical Schools 🏥
+                Medical School Directory
               </h1>
+              {intro}
 
               <div className="flex items-center gap-2">
                 <button
@@ -165,13 +176,32 @@ export default function SchoolsClient({ initialPlaces = [] }: { initialPlaces?: 
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
-                  {filteredPlaces.map((place) => (
+                  {filteredPlaces.slice(0, visibleCount).map((place) => (
                     <PlaceCard
                       key={place.id}
                       place={place}
                       onClick={() => handlePlaceClick(place)}
                     />
                   ))}
+                </div>
+              )}
+
+              {!loading && filteredPlaces.length > visibleCount && (
+                <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((c) => c + CARD_BATCH_SIZE)}
+                    className="btn-outline px-5 py-2 text-sm"
+                  >
+                    Show more schools ({filteredPlaces.length - visibleCount} more)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(filteredPlaces.length)}
+                    className="text-sm font-medium text-brand-red hover:underline"
+                  >
+                    Show all {filteredPlaces.length}
+                  </button>
                 </div>
               )}
 

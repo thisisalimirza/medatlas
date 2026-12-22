@@ -1,8 +1,13 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { supabaseAdmin } from '@/lib/supabase-server'
 import { getRankingPageBySlug, getAllRankingPages, REGIONS, STATE_NAMES } from '@/lib/rankings-data'
+import { getAllSchools, isOsteopathic, describeDegreeMix } from '@/lib/places-data'
 import Header from '@/components/Header'
+import { BreadcrumbJsonLd } from '@/components/StructuredData'
+
+// All ranking slugs are known at build time; unknown slugs return a real 404.
+export const dynamicParams = false
+export const revalidate = 86400
 
 // Raw DB columns (not the aliased names from the API)
 interface PlaceRow {
@@ -34,6 +39,7 @@ interface ParsedPlace {
   gpa_avg: number | null
   acceptance_rate: number | null
   img_friendly: boolean
+  is_do: boolean
 }
 
 function parsePlace(place: PlaceRow): ParsedPlace {
@@ -58,25 +64,17 @@ function parsePlace(place: PlaceRow): ParsedPlace {
     gpa_avg: (metrics.gpa_avg as number) ?? null,
     acceptance_rate: (metrics.acceptance_rate as number) ?? null,
     img_friendly: !!(metrics.img_friendly),
+    is_do: isOsteopathic({ name: place.name, tags }),
   }
 }
 
 async function getFilteredPlaces(pageDef: NonNullable<ReturnType<typeof getRankingPageBySlug>>) {
-  // Use select('*') because metrics are stored in a JSONB column
-  const { data: rawPlaces, error } = await supabaseAdmin
-    .from('places')
-    .select('*')
-    .eq('type', 'school')
-    .order('rank_overall', { ascending: true })
-    .limit(500)
+  const rawPlaces = await getAllSchools()
+  if (rawPlaces.length === 0) return []
 
-  if (error) {
-    console.error('Rankings fetch error:', error)
-    return []
-  }
-  if (!rawPlaces) return []
-
-  const places = (rawPlaces as PlaceRow[]).map(parsePlace)
+  const places = (rawPlaces as unknown as PlaceRow[])
+    .map(parsePlace)
+    .sort((a, b) => (a.rank_overall ?? 9999) - (b.rank_overall ?? 9999))
 
   // Apply filter
   let filtered: typeof places
@@ -160,8 +158,15 @@ function computeStats(places: ParsedPlace[]) {
   const withTuition = places.filter(p => p.tuition_in_state != null)
   const withGpa = places.filter(p => p.gpa_avg != null)
 
+  const doCount = places.filter(p => p.is_do).length
   return {
     count: places.length,
+    mdCount: places.length - doCount,
+    doCount,
+    publicCount: places.filter(p => p.tags.includes('public')).length,
+    privateCount: places.filter(p => p.tags.includes('private')).length,
+    minTuition: withTuition.length > 0 ? Math.min(...withTuition.map(p => p.tuition_in_state as number)) : null,
+    maxTuition: withTuition.length > 0 ? Math.max(...withTuition.map(p => p.tuition_in_state as number)) : null,
     avgAcceptance: withAcceptance.length > 0
       ? (withAcceptance.reduce((sum, p) => sum + (p.acceptance_rate || 0), 0) / withAcceptance.length).toFixed(1)
       : null,
@@ -209,6 +214,44 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
     .slice(0, 6)
 
   // ItemList structured data for rich results — safe: all values from our DB
+  // Location pages state real counts computed from the schools listed, so a
+  // one-school or DO-only state is never described as "every MD program".
+  const placeLabel = pageDef.filterType === 'state'
+    ? (STATE_NAMES[pageDef.filterValue] || pageDef.filterValue)
+    : pageDef.filterType === 'region'
+      ? pageDef.h1.replace('Best Medical Schools in ', '')
+      : null
+  const locationSummary: string[] = []
+  if (placeLabel && stats.count > 0) {
+    locationSummary.push(
+      `MedStack tracks ${describeDegreeMix(stats.mdCount, stats.doCount)} in ${placeLabel}.`
+    )
+    if (stats.publicCount + stats.privateCount > 0) {
+      locationSummary.push(
+        stats.count === 1
+          ? `It is a ${stats.publicCount === 1 ? 'public' : 'private'} school.`
+          : `${stats.publicCount} ${stats.publicCount === 1 ? 'is' : 'are'} public and ${stats.privateCount} ${stats.privateCount === 1 ? 'is' : 'are'} private.`
+      )
+    }
+    if (stats.count === 1) {
+      const only = places[0]
+      const bits: string[] = []
+      if (only.mcat_avg != null) bits.push(`an average MCAT of ${only.mcat_avg}`)
+      if (only.gpa_avg != null) bits.push(`an average GPA of ${only.gpa_avg}`)
+      if (only.acceptance_rate != null) bits.push(`a ${only.acceptance_rate}% acceptance rate`)
+      if (only.tuition_in_state != null) bits.push(`listed annual tuition of ${formatTuition(only.tuition_in_state)}`)
+      if (bits.length) {
+        const list = bits.length > 1 ? `${bits.slice(0, -1).join(', ')}, and ${bits[bits.length - 1]}` : bits[0]
+        locationSummary.push(`${only.name} reports ${list}.`)
+      }
+    } else {
+      if (stats.avgMcat) locationSummary.push(`Across these schools the average MCAT is ${stats.avgMcat}${stats.avgGpa ? ` and the average GPA is ${stats.avgGpa}` : ''}.`)
+      if (stats.minTuition != null && stats.maxTuition != null) {
+        locationSummary.push(`Listed annual tuition ranges from ${formatTuition(stats.minTuition)} to ${formatTuition(stats.maxTuition)}.`)
+      }
+    }
+  }
+
   const itemListJsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -226,6 +269,13 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
+      <BreadcrumbJsonLd
+        items={[
+          { name: 'Home', path: '/' },
+          { name: 'Rankings', path: '/rankings' },
+          { name: pageDef.h1, path: `/rankings/${slug}` },
+        ]}
+      />
       {/* JSON-LD ItemList: safe — values are server-generated from our database */}
       <script
         type="application/ld+json"
@@ -237,7 +287,7 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
         <nav className="text-sm text-gray-500 mb-6">
           <Link href="/" className="hover:text-brand-red">Home</Link>
           {' / '}
-          <Link href="/schools" className="hover:text-brand-red">Medical Schools</Link>
+          <Link href="/rankings" className="hover:text-brand-red">Rankings</Link>
           {' / '}
           <span className="text-gray-900">{pageDef.h1}</span>
         </nav>
@@ -250,13 +300,26 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
           <p className="text-lg text-gray-600 leading-relaxed max-w-3xl">
             {pageDef.intro}
           </p>
+          {locationSummary.length > 0 && (
+            <p className="text-base text-gray-700 leading-relaxed max-w-3xl mt-3">
+              {locationSummary.join(' ')}
+            </p>
+          )}
         </div>
 
         {/* Quick Stats Bar */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
             <div className="text-2xl font-bold text-brand-red">{stats.count}</div>
-            <div className="text-sm text-gray-600">Programs</div>
+            <div className="text-sm text-gray-600">{stats.count === 1 ? 'School' : 'Schools'}</div>
+          </div>
+          <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
+            <div className="text-2xl font-bold text-brand-red">{stats.mdCount} MD / {stats.doCount} DO</div>
+            <div className="text-sm text-gray-600">Degree Mix</div>
+          </div>
+          <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
+            <div className="text-2xl font-bold text-brand-red">{stats.publicCount} / {stats.privateCount}</div>
+            <div className="text-sm text-gray-600">Public / Private</div>
           </div>
           {stats.avgAcceptance && (
             <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
@@ -270,10 +333,22 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
               <div className="text-sm text-gray-600">Avg MCAT Score</div>
             </div>
           )}
+          {stats.avgGpa && (
+            <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
+              <div className="text-2xl font-bold text-brand-red">{stats.avgGpa}</div>
+              <div className="text-sm text-gray-600">Avg GPA</div>
+            </div>
+          )}
           {stats.avgTuition && (
             <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
               <div className="text-2xl font-bold text-brand-red">{formatTuition(stats.avgTuition)}</div>
-              <div className="text-sm text-gray-600">Avg In-State Tuition</div>
+              <div className="text-sm text-gray-600">Avg Listed Tuition</div>
+            </div>
+          )}
+          {stats.minTuition != null && stats.maxTuition != null && stats.count > 1 && (
+            <div className="bg-white rounded-lg border border-gray-200 p-4 text-center">
+              <div className="text-lg font-bold text-brand-red">{formatTuition(stats.minTuition)} to {formatTuition(stats.maxTuition)}</div>
+              <div className="text-sm text-gray-600">Tuition Range</div>
             </div>
           )}
         </div>
@@ -346,7 +421,7 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
             <div className="prose prose-gray max-w-none text-gray-700">
               <ul className="space-y-2">
                 <li>
-                  There {stats.count === 1 ? 'is' : 'are'} <strong>{stats.count} medical school{stats.count !== 1 ? 's' : ''}</strong> matching this criteria.
+                  There {stats.count === 1 ? 'is' : 'are'} <strong>{describeDegreeMix(stats.mdCount, stats.doCount)}</strong> on this list.
                 </li>
                 {stats.avgAcceptance && (
                   <li>
@@ -383,11 +458,11 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
         <div className="bg-white rounded-lg border border-gray-200 p-6 mb-8 text-center">
           <h2 className="text-xl font-bold text-gray-900 mb-2">Compare Schools Side by Side</h2>
           <p className="text-gray-600 mb-4">
-            Use our free comparison tool to evaluate programs across 20+ data points.
+            Use the free comparison tool to evaluate schools on admissions data and tuition.
           </p>
           <div className="flex flex-wrap gap-3 justify-center">
             <Link
-              href="/compare"
+              href="/tools/school-comparison"
               className="bg-brand-red text-white px-5 py-2.5 rounded-lg font-medium hover:bg-red-700 transition-colors"
             >
               Compare Schools
@@ -427,8 +502,11 @@ export default async function RankingPage({ params }: { params: Promise<{ slug: 
         )}
 
         {/* Disclaimer */}
-        <p className="text-xs text-gray-400 text-center mt-8">
-          Data sourced from publicly available information. Rankings are based on multiple factors and are updated regularly. Always verify information directly with the institution.
+        <p className="text-sm text-center mt-6">
+          <Link href="/rankings" className="text-brand-red hover:underline">See all medical school rankings by category, region, and state</Link>
+        </p>
+        <p className="text-xs text-gray-400 text-center mt-4">
+          Data sourced from publicly available information. DO schools are identified from their official names. Always verify information directly with the institution.
         </p>
       </div>
     </div>

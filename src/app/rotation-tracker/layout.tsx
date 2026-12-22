@@ -4,7 +4,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://mymedstack.com/rotation-tracker',
   },
-  title: 'Clinical Rotation Tracker – Log Hours, Procedures & Evaluations | MedStack',
+  title: 'Clinical Rotation Tracker: Log Hours, Procedures & Evaluations',
   description: 'Track your clinical rotations with procedure logs, hours tracking, shelf exam scores, and self-evaluations. Built for MS3 and MS4 medical students. Free rotation management tool.',
   keywords: ['clinical rotation tracker', 'medical student rotation log', 'procedure log medical school', 'clerkship tracker', 'shelf exam scores', 'clinical hours tracker', 'rotation evaluation'],
   openGraph: {
